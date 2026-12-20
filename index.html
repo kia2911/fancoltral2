@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>GridHub · Fan Control</title>
+<style>
+  :root{
+    --bg:#0e181d; --panel:#15242b; --panel2:#1b2f38; --line:#27414c;
+    --text:#e8f1f3; --muted:#8aa4ad;
+    --cool:#4cc3d9; --hold:#e3b865; --hot:#ff8a4c; --ok:#4cd694; --bad:#ff6b5e;
+    --font:"Noto Sans Thai","Sarabun","Segoe UI",system-ui,-apple-system,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{background:var(--bg);color:var(--text);font-family:var(--font);line-height:1.5;padding:18px 14px 48px;
+       background-image:radial-gradient(900px 420px at 50% -120px,#1c3641 0,transparent 70%)}
+  .wrap{max-width:620px;margin:0 auto}
+
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+  .brand{display:flex;align-items:baseline;gap:8px}
+  .brand h1{margin:0;font-size:1.25rem;letter-spacing:.01em}
+  .brand span{color:var(--muted);font-size:.85rem}
+  .pill{display:inline-flex;align-items:center;gap:8px;font-size:.84rem;padding:5px 12px;border:1px solid var(--line);
+        border-radius:999px;background:var(--panel);color:var(--muted)}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--hold)}
+  .pill.on .dot{background:var(--ok);box-shadow:0 0 0 4px #4cd69426}
+  .pill.off .dot{background:var(--bad)}
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:12px}
+  .card h2{margin:0 0 10px;font-size:.82rem;font-weight:600;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+
+  /* connect */
+  .connect{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .connect p{margin:0;color:var(--muted);font-size:.9rem}
+  .btn{font:inherit;font-weight:700;border:0;border-radius:10px;padding:11px 20px;cursor:pointer;background:var(--cool);color:#06222b}
+  .btn.ghost{background:transparent;color:var(--text);border:1.5px solid var(--line)}
+  .err{color:var(--bad);font-size:.86rem;margin-top:10px;min-height:1.2em}
+
+  /* gauge */
+  .gauge{position:relative;max-width:420px;margin:0 auto}
+  .gauge svg{width:100%;height:auto;display:block;overflow:visible}
+  .gauge .readout{position:absolute;left:0;right:0;top:46%;text-align:center}
+  .readout .temp{font-size:3.6rem;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+  .readout .temp small{font-size:1.3rem;font-weight:500;color:var(--muted);margin-left:2px}
+  .readout .sub{color:var(--muted);font-size:.85rem;margin-top:4px}
+  #needle{transform-box:view-box;transform-origin:120px 120px;transition:transform .7s cubic-bezier(.3,.8,.3,1)}
+  .legend{display:flex;justify-content:center;flex-wrap:wrap;gap:6px 18px;margin-top:6px;font-size:.8rem;color:var(--muted)}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+
+  /* two-up */
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media (max-width:480px){.grid{grid-template-columns:1fr}}
+  .grid .card{margin-bottom:0}
+  .big{font-size:2.3rem;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+  .big small{font-size:1rem;color:var(--muted);font-weight:500;margin-left:2px}
+  .bar{height:8px;border-radius:4px;background:var(--panel2);margin-top:12px;overflow:hidden}
+  .bar>div{height:100%;width:0;background:var(--cool);border-radius:4px;transition:width .6s ease}
+  .note{font-size:.84rem;color:var(--muted);margin-top:8px}
+
+  /* fan + switch */
+  .fanhead{display:flex;align-items:center;gap:14px}
+  .fanicon{width:46px;height:46px;color:var(--muted);flex:none}
+  .fanicon.spin{color:var(--cool);animation:spin .9s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .fanhead b{display:block;font-size:1.15rem}
+  .fanhead span{font-size:.84rem;color:var(--muted)}
+
+  .switch{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;margin-top:16px;
+          padding:14px 16px;border-radius:12px;border:1.5px solid var(--line);background:var(--panel2);
+          color:var(--text);font:inherit;font-size:1rem;cursor:pointer;text-align:left}
+  .track{position:relative;width:62px;height:34px;border-radius:17px;background:#34505b;flex:none;transition:background .2s}
+  .knob{position:absolute;top:4px;left:4px;width:26px;height:26px;border-radius:50%;background:#e8f1f3;transition:transform .2s}
+  .switch[aria-checked="true"] .track{background:var(--cool)}
+  .switch[aria-checked="true"] .knob{transform:translateX(28px)}
+  .switch:disabled{opacity:.4;cursor:not-allowed}
+
+  .seg{display:grid;grid-template-columns:1fr 1fr;border:1.5px solid var(--line);border-radius:12px;overflow:hidden;margin-top:12px}
+  .seg button{font:inherit;font-size:1rem;padding:12px;border:0;background:transparent;color:var(--text);cursor:pointer}
+  .seg button+button{border-left:1.5px solid var(--line)}
+  .seg button[aria-pressed="true"]{background:var(--cool);color:#06222b;font-weight:700}
+  .seg button:disabled{opacity:.4;cursor:not-allowed}
+
+  /* history */
+  .hist svg{width:100%;height:auto;display:block}
+  .hist .cap{display:flex;justify-content:space-between;font-size:.78rem;color:var(--muted);margin-top:6px}
+
+  button:focus-visible{outline:3px solid #f2c94c;outline-offset:2px}
+  @media (prefers-reduced-motion:reduce){.fanicon.spin{animation:none}#needle,.bar>div,.knob,.track{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="brand"><h1>GridHub</h1><span>Fan Control</span></div>
+    <span id="conn" class="pill"><span class="dot"></span><span id="connText">ยังไม่เชื่อมต่อ</span></span>
+  </header>
+
+  <section class="card">
+    <div class="connect">
+      <p>เชื่อมต่อกับ ESP32 ผ่านบลูทูธ (อุปกรณ์ชื่อ GridHub-Fan)</p>
+      <button id="bConn" class="btn" onclick="toggleConnect()">เชื่อมต่อบลูทูธ</button>
+    </div>
+    <div class="err" id="err"></div>
+  </section>
+
+  <section class="card" aria-label="อุณหภูมิ">
+    <h2>อุณหภูมิห้อง</h2>
+    <div class="gauge">
+      <svg viewBox="0 0 240 150" role="img" aria-label="มาตรวัดอุณหภูมิ">
+        <path id="zCool" fill="none" stroke="#4cc3d9" stroke-width="14" opacity=".9"/>
+        <path id="zHold" fill="none" stroke="#e3b865" stroke-width="14" opacity=".95"/>
+        <path id="zHot"  fill="none" stroke="#ff8a4c" stroke-width="14" opacity=".95"/>
+        <g id="labels" fill="#8aa4ad" font-size="9.5" text-anchor="middle"></g>
+        <g id="needle" style="transform:rotate(0deg)">
+          <circle cx="28" cy="120" r="10" fill="#e8f1f3" stroke="#0e181d" stroke-width="3"/>
+        </g>
+      </svg>
+      <div class="readout">
+        <div class="temp"><span id="t">--</span><small>°C</small></div>
+        <div class="sub" id="sub">รอการเชื่อมต่อ</div>
+      </div>
+    </div>
+    <div class="legend">
+      <span><i style="background:#4cc3d9"></i>พัดลมปิด</span>
+      <span><i style="background:#e3b865"></i>คงสถานะเดิม</span>
+      <span><i style="background:#ff8a4c"></i>พัดลมเปิด</span>
+    </div>
+  </section>
+
+  <div class="grid">
+    <section class="card" aria-label="ความชื้น">
+      <h2>ความชื้น</h2>
+      <div class="big"><span id="h">--</span><small>%</small></div>
+      <div class="bar"><div id="hbar"></div></div>
+      <div class="note" id="stamp">ยังไม่มีข้อมูล</div>
+    </section>
+
+    <section class="card" aria-label="พัดลม">
+      <h2>พัดลม</h2>
+      <div class="fanhead">
+        <svg id="fanIcon" class="fanicon" viewBox="0 0 64 64" fill="currentColor" aria-hidden="true">
+          <g transform="translate(32 32)">
+            <ellipse cx="0" cy="-15" rx="7" ry="13"/>
+            <ellipse cx="0" cy="-15" rx="7" ry="13" transform="rotate(90)"/>
+            <ellipse cx="0" cy="-15" rx="7" ry="13" transform="rotate(180)"/>
+            <ellipse cx="0" cy="-15" rx="7" ry="13" transform="rotate(270)"/>
+            <circle r="5" fill="#15242b"/><circle r="2.5"/>
+          </g>
+        </svg>
+        <div><b id="fanState">--</b><span id="fanWhy"></span></div>
+      </div>
+    </section>
+  </div>
+
+  <section class="card" style="margin-top:12px" aria-label="ควบคุม">
+    <h2>ควบคุม</h2>
+    <div class="seg" role="group" aria-label="เลือกโหมด">
+      <button id="bAuto" aria-pressed="false" onclick="send('MODE:A')" disabled>อัตโนมัติ</button>
+      <button id="bMan"  aria-pressed="false" onclick="send('MODE:M')" disabled>สั่งเอง</button>
+    </div>
+    <button id="sw" class="switch" role="switch" aria-checked="false" onclick="toggleFan()" disabled>
+      <span id="swLabel">เปิด / ปิดพัดลม</span>
+      <span class="track"><span class="knob"></span></span>
+    </button>
+    <div class="note" id="hint"></div>
+  </section>
+
+  <section class="card hist" aria-label="กราฟย้อนหลัง">
+    <h2>อุณหภูมิย้อนหลัง</h2>
+    <svg viewBox="0 0 300 80" preserveAspectRatio="none" role="img" aria-label="กราฟอุณหภูมิย้อนหลัง">
+      <line id="hOn"  x1="0" x2="300" stroke="#ff8a4c" stroke-dasharray="4 4" stroke-width="1" opacity=".7"/>
+      <line id="hOff" x1="0" x2="300" stroke="#4cc3d9" stroke-dasharray="4 4" stroke-width="1" opacity=".7"/>
+      <polyline id="hLine" fill="none" stroke="#e8f1f3" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+    </svg>
+    <div class="cap"><span>เส้นประ: จุดเปิด / จุดปิด</span><span id="hCount">0 ค่า</span></div>
+  </section>
+
+</div>
+
+<script>
+// ต้องตรงกับ UUID ในโค้ด ESP32
+const SERVICE = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
+const STATUS  = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
+const COMMAND = "beb5483e-36e1-4688-b7f5-ea07361b26a9";
+const CONFIG  = "beb5483e-36e1-4688-b7f5-ea07361b26aa";
+
+const $ = id => document.getElementById(id);
+const MIN = 15, MAX = 40;
+const CX = 120, CY = 120, R = 92;
+const enc = new TextEncoder(), dec = new TextDecoder();
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+let device = null, cmdChar = null, statusChar = null;
+let onAt = 28, offAt = 26;
+let fanState = false, autoState = true;
+let queue = Promise.resolve();
+let userDisconnect = false;
+const hist = [], HIST_MAX = 90;
+
+const frac = v => Math.max(0, Math.min(1, (v - MIN) / (MAX - MIN)));
+const pt = (a, r) => { const t = a * Math.PI / 180; return [CX + r * Math.cos(t), CY + r * Math.sin(t)]; };
+function arc(v0, v1){
+  const [x0, y0] = pt(180 + frac(v0) * 180, R), [x1, y1] = pt(180 + frac(v1) * 180, R);
+  return `M${x0.toFixed(2)} ${y0.toFixed(2)} A${R} ${R} 0 0 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+}
+
+function drawGauge(){
+  $("zCool").setAttribute("d", arc(MIN, offAt));
+  $("zHold").setAttribute("d", arc(offAt, onAt));
+  $("zHot").setAttribute("d",  arc(onAt, MAX));
+  $("labels").innerHTML = [MIN, offAt, onAt, MAX].map(v => {
+    const [x, y] = pt(180 + frac(v) * 180, R + 18);
+    return `<text x="${x.toFixed(1)}" y="${(y + 3).toFixed(1)}">${v}°</text>`;
+  }).join("");
+  drawHist();
+}
+
+function drawHist(){
+  const W = 300, H = 80;
+  const y = v => (H - frac(v) * H).toFixed(1);
+  $("hOn").setAttribute("y1", y(onAt));   $("hOn").setAttribute("y2", y(onAt));
+  $("hOff").setAttribute("y1", y(offAt)); $("hOff").setAttribute("y2", y(offAt));
+  const pts = hist.map((v, i) => {
+    const x = hist.length < 2 ? 0 : i / (HIST_MAX - 1) * W;
+    return `${x.toFixed(1)},${y(v)}`;
+  }).join(" ");
+  $("hLine").setAttribute("points", pts);
+  $("hCount").textContent = hist.length + " ค่า";
+}
+
+function setConn(state, text){ $("conn").className = "pill " + state; $("connText").textContent = text; }
+function showErr(msg){ $("err").textContent = msg || ""; }
+function setControls(on){ ["bAuto","bMan","sw"].forEach(id => $(id).disabled = !on); }
+
+// ---------- แสดงผล ----------
+function render(d){
+  fanState = d.fan; autoState = d.auto;
+
+  $("t").textContent = d.temp == null ? "--" : d.temp.toFixed(1);
+  $("h").textContent = d.hum  == null ? "--" : d.hum.toFixed(0);
+  $("hbar").style.width = (d.hum == null ? 0 : Math.max(0, Math.min(100, d.hum))) + "%";
+  if(d.temp != null){
+    $("needle").style.transform = `rotate(${frac(d.temp) * 180}deg)`;
+    hist.push(d.temp); if(hist.length > HIST_MAX) hist.shift();
+    drawHist();
+  }
+  $("sub").textContent = d.auto ? `อัตโนมัติ · เปิด ${onAt}° / ปิด ${offAt}°` : "สั่งเอง";
+  $("stamp").textContent = "อัปเดตล่าสุด " + new Date().toLocaleTimeString("th-TH");
+
+  $("fanState").textContent = d.fan ? "กำลังทำงาน" : "ปิดอยู่";
+  $("fanWhy").textContent = d.auto ? "ควบคุมอัตโนมัติ" : "ควบคุมด้วยมือ";
+  $("fanIcon").classList.toggle("spin", d.fan);
+
+  $("bAuto").setAttribute("aria-pressed", d.auto);
+  $("bMan").setAttribute("aria-pressed", !d.auto);
+  $("sw").setAttribute("aria-checked", d.fan);
+  $("sw").disabled = d.auto;
+  $("hint").textContent = d.auto ? "สวิตช์ใช้ได้เฉพาะโหมดสั่งเอง" : "";
+}
+
+// "27.4,61.2,1,A"
+function parseStatus(dv){
+  const p = dec.decode(dv).split(",");
+  if(p.length < 4) return;
+  render({
+    temp: p[0] === "NA" ? null : parseFloat(p[0]),
+    hum:  p[1] === "NA" ? null : parseFloat(p[1]),
+    fan:  p[2] === "1",
+    auto: p[3] === "A"
+  });
+}
+// "28.0,26.0"
+function parseConfig(dv){
+  const p = dec.decode(dv).split(",").map(parseFloat);
+  if(p.length >= 2 && !p.some(isNaN)){ onAt = p[0]; offAt = p[1]; }
+  drawGauge();
+}
+
+// ---------- บลูทูธ ----------
+async function openGatt(){
+  setConn("", "กำลังเชื่อมต่อ…");
+  const server = await device.gatt.connect();
+  const svc = await server.getPrimaryService(SERVICE);
+  cmdChar    = await svc.getCharacteristic(COMMAND);
+  statusChar = await svc.getCharacteristic(STATUS);
+  const cfg  = await svc.getCharacteristic(CONFIG);
+
+  parseConfig(await cfg.readValue());
+  statusChar.addEventListener("characteristicvaluechanged", e => parseStatus(e.target.value));
+  await statusChar.startNotifications();
+  parseStatus(await statusChar.readValue());
+
+  setConn("on", "เชื่อมต่อแล้ว");
+  $("bConn").textContent = "ตัดการเชื่อมต่อ";
+  $("bConn").classList.add("ghost");
+  showErr("");
+  setControls(true);
+  $("sw").disabled = autoState;
+}
+
+async function connect(){
+  if(!navigator.bluetooth){
+    showErr("เบราว์เซอร์นี้ไม่รองรับ Web Bluetooth ให้ใช้ Chrome หรือ Edge (คอมพิวเตอร์/Android) หรือแอป Bluefy บน iPhone");
+    return;
+  }
+  try{
+    userDisconnect = false;
+    device = await navigator.bluetooth.requestDevice({
+      filters: [{ services: [SERVICE] }, { name: "GridHub-Fan" }],
+      optionalServices: [SERVICE]
+    });
+    device.addEventListener("gattserverdisconnected", onDisconnected);
+    await openGatt();
+  }catch(e){
+    if(e.name === "NotFoundError"){ setConn("", "ยังไม่เชื่อมต่อ"); return; }   // ผู้ใช้กดยกเลิก
+    handleLost("เชื่อมต่อไม่สำเร็จ: " + e.message);
+  }
+}
+
+function toggleConnect(){
+  if(device && device.gatt.connected){ userDisconnect = true; device.gatt.disconnect(); }
+  else connect();
+}
+
+function handleLost(msg){
+  setConn("off", "ไม่ได้เชื่อมต่อ");
+  setControls(false);
+  $("bConn").textContent = "เชื่อมต่อบลูทูธ";
+  $("bConn").classList.remove("ghost");
+  $("fanIcon").classList.remove("spin");
+  showErr(msg || "");
+}
+
+async function onDisconnected(){
+  setControls(false);
+  if(userDisconnect){ handleLost(""); setConn("", "ยังไม่เชื่อมต่อ"); return; }
+  for(let i = 1; i <= 3; i++){                       // หลุดเอง: ลองต่อใหม่ 3 ครั้ง
+    setConn("", `หลุดการเชื่อมต่อ ลองใหม่ (${i}/3)…`);
+    await sleep(1500);
+    try{ await openGatt(); return; }catch(e){}
+  }
+  handleLost("การเชื่อมต่อขาด กด “เชื่อมต่อบลูทูธ” อีกครั้ง");
+}
+
+// ส่งคำสั่งแบบเข้าคิว (BLE ทำได้ทีละคำสั่ง)
+function send(cmd){
+  queue = queue.then(async () => {
+    if(!cmdChar) return;
+    const data = enc.encode(cmd);
+    if(cmdChar.writeValueWithResponse) await cmdChar.writeValueWithResponse(data);
+    else await cmdChar.writeValue(data);
+  }).catch(e => showErr("ส่งคำสั่งไม่สำเร็จ: " + e.message));
+}
+
+function toggleFan(){ send(fanState ? "FAN:0" : "FAN:1"); }
+
+drawGauge();
+if(!navigator.bluetooth){
+  showErr("เบราว์เซอร์นี้ไม่รองรับ Web Bluetooth ให้ใช้ Chrome หรือ Edge (คอมพิวเตอร์/Android) หรือแอป Bluefy บน iPhone");
+}
+</script>
+</body>
+</html>
